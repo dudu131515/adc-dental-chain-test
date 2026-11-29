@@ -1,4 +1,4 @@
-import { jobLabels, roleNames, type JobCode, type StaffIdentity } from "../src/shared/navigation";
+import { capabilityMatchesJob, jobLabels, roleNames, type JobCode, type StaffIdentity } from "../src/shared/navigation";
 import { addDays, localDate as shanghaiDate, localTime } from "../src/features/schedule/types";
 import type { Candidate } from "../src/features/schedule/appointmentTypes";
 import type { Dentist, Shift } from "../src/features/schedule/types";
@@ -19,21 +19,21 @@ export const sampleDate = days[0];
 export const sampleTime = sampleDate + "T15:30:00+08:00";
 
 export const sampleRoles = {
-  visitor: {label:"参观总览", employee:"0", roles:[]},
-  scheduler: {label:"总部管理人员", employee:"6", roles:["HQ_SCHEDULER","HQ_CATALOG","HQ_OPERATIONS_QUERY",
-    "HQ_PERFORMANCE_CALCULATE","HQ_PERFORMANCE_REVIEW","HQ_PERFORMANCE_CONFIRM"]},
-  dentist: {label:"牙医", employee:"1", roles:[]},
-  dentist2: {label:"牙医 · 周宁", employee:"2", roles:[]},
-  dentist3: {label:"牙医 · 何可", employee:"3", roles:[]},
-  dentist4: {label:"牙医 · 顾然", employee:"13", roles:[]},
-  manager: {label:"诊所主管", employee:"5", roles:[]},
-  front: {label:"前台", employee:"4", roles:[]},
-  reports: {label:"总部经营查询", employee:"8", roles:["HQ_OPERATIONS_QUERY"]},
-  calculate: {label:"总部绩效核算", employee:"9", roles:["HQ_PERFORMANCE_CALCULATE"]},
-  review: {label:"总部绩效复核", employee:"10", roles:["HQ_PERFORMANCE_REVIEW"]},
-  confirm: {label:"总部绩效确认", employee:"11", roles:["HQ_PERFORMANCE_CONFIRM"]},
-  catalog: {label:"总部项目管理", employee:"7", roles:["HQ_CATALOG"]},
-  admin: {label:"系统管理员", employee:"12", roles:["HQ_ACCESS_ADMIN"]},
+  visitor: {employee:"0", roles:[]},
+  scheduler: {employee:"6", roles:["HQ_SCHEDULER","HQ_CATALOG","HQ_OPERATIONS_QUERY",
+    "HQ_PERFORMANCE_CALCULATE","HQ_PERFORMANCE_REVIEW","HQ_PERFORMANCE_CONFIRM","HQ_ACCESS_ADMIN"]},
+  dentist: {employee:"1", roles:[]},
+  dentist2: {employee:"2", roles:[]},
+  dentist3: {employee:"3", roles:[]},
+  dentist4: {employee:"13", roles:[]},
+  manager: {employee:"5", roles:[]},
+  front: {employee:"4", roles:[]},
+  reports: {employee:"8", roles:["HQ_OPERATIONS_QUERY"]},
+  calculate: {employee:"9", roles:["HQ_PERFORMANCE_CALCULATE"]},
+  review: {employee:"10", roles:["HQ_PERFORMANCE_REVIEW"]},
+  confirm: {employee:"11", roles:["HQ_PERFORMANCE_CONFIRM"]},
+  catalog: {employee:"7", roles:["HQ_CATALOG"]},
+  admin: {employee:"12", roles:["HQ_ACCESS_ADMIN"]},
 } as const;
 export type SampleRole = keyof typeof sampleRoles;
 const originalBranches: SampleBranch[] = Object.entries(clinics).map(([clinic_id,name], index) => ({
@@ -130,7 +130,7 @@ export function createSampleWorkspace() {
   const employees: SampleEmployee[] = originalEmployees.map(([employee_id,full_name,job_code,home_clinic_id,roles])=>({
     employee_id,full_name,job_code,home_clinic_id,employee_no:"ADC-E"+employee_id.padStart(3,"0"),
     employee_status:employee_id==="16"?"ON_LEAVE":"ACTIVE",account_status:employee_id==="16"?"INACTIVE":"ACTIVE",
-    can_manage_grants:employee_id!=="12",can_manage_account:["1","2","3","4","5","13","14","15","16"].includes(employee_id),
+    can_manage_grants:true,can_manage_account:["1","2","3","4","5","13","14","15","16"].includes(employee_id),
     grants:[...roles],
   }));
   const audits=new Map<string,Audit[]>();
@@ -193,6 +193,15 @@ export function createSampleWorkspace() {
   ]]));
   const clinicName = (clinicId:string) => branches.find(row=>row.clinic_id===clinicId)?.name ?? clinicId;
   const operating = (clinicId:string) => branches.some(row=>row.clinic_id===clinicId && row.status==="ACTIVE");
+  function scopedPermissions(employee: SampleEmployee) {
+    const extra = employee.grants.filter(grant => capabilityMatchesJob(employee.job_code, grant.role_code)
+      && grant.clinic_id !== employee.home_clinic_id && (employee.job_code === "HEADQUARTERS" || operating(grant.clinic_id)));
+    return employee.home_clinic_id && operating(employee.home_clinic_id)
+      ? [{role_code:employee.job_code,clinic_id:employee.home_clinic_id}, ...extra] : extra;
+  }
+  function globalPermissions(employee: SampleEmployee) {
+    return employee.job_code === "HEADQUARTERS" ? globalStaffRoles.get(employee.employee_id) ?? [] : [];
+  }
   const doctorId = (row: Appointment) => row.dentistId ?? employees.find(p=>p.full_name===row.doctor)?.employee_id ?? "";
   const treatment = (row: Appointment) => standards.find(p=>row.treatmentId
     ? p.treatment_type_id===row.treatmentId : p.treatment_name===row.service);
@@ -200,7 +209,7 @@ export function createSampleWorkspace() {
   const master = createSampleMasterData({branches,employees,resources,qualifications,credentials,id,day:sampleDate,verifyChairChange});
   function people(): (Dentist & {clinic_ids:string[]})[] {
     return employees.filter(employee=>employee.employee_status==="ACTIVE").flatMap(employee=>{
-      const clinic_ids=employee.grants.filter(grant=>grant.role_code==="DENTIST" && operating(grant.clinic_id)).map(grant=>grant.clinic_id);
+      const clinic_ids=scopedPermissions(employee).filter(grant=>grant.role_code==="DENTIST").map(grant=>grant.clinic_id);
       return clinic_ids.length ? [{dentist_id:employee.employee_id,name:employee.full_name,clinic_ids,
         qualifications:master.qualificationsFor(employee.employee_id)}] : [];
     });
@@ -274,8 +283,8 @@ export function createSampleWorkspace() {
     const actor = sampleRoles[role];
     const owner = employees.find(e => e.employee_id === actor.employee);
     const active = owner?.account_status === "ACTIVE" && owner.employee_status !== "INACTIVE";
-    const global = active ? globalStaffRoles.get(actor.employee) ?? [] : [];
-    const scoped = active ? owner.grants : [];
+    const global = active ? globalPermissions(owner) : [];
+    const scoped = active ? scopedPermissions(owner) : [];
     const capabilities = [...new Set([...global, ...scoped.map(grant => grant.role_code)])];
     const clinics = global.some(code => code !== "HQ_ACCESS_ADMIN") ? branches
       : branches.filter(clinic => scoped.some(grant => grant.clinic_id === clinic.clinic_id));
@@ -859,9 +868,13 @@ export function createSampleWorkspace() {
         need("HQ_ACCESS_ADMIN");
         return {clinics:branches,
           employees:employees.map(({home_clinic_id,...employee}) => ({
-            ...employee,home_clinic:homeClinic(home_clinic_id),can_manage_profile:employee.employee_id!==sampleRoles[role].employee,
+            ...employee,home_clinic:homeClinic(home_clinic_id),
+            grants:employee.grants.filter(grant => grant.clinic_id!==home_clinic_id || grant.role_code!==employee.job_code),
+            can_manage_grants:employee.employee_id!==sampleRoles[role].employee,
+            can_manage_account:employee.employee_id!==sampleRoles[role].employee && employee.can_manage_account,
+            can_manage_profile:employee.employee_id!==sampleRoles[role].employee && !globalStaffRoles.get(employee.employee_id)?.length,
             permissions:[
-              ...employee.grants.map(grant => ({...grant,managed_by_deployment:false})),
+              ...scopedPermissions({...employee, home_clinic_id}).map(grant => ({...grant,managed_by_deployment:false})),
               ...(globalStaffRoles.get(employee.employee_id) ?? []).map(role_code =>
                 ({role_code,clinic_id:null,managed_by_deployment:true})),
             ],
@@ -876,8 +889,8 @@ export function createSampleWorkspace() {
         if(admin[2]==="history") return {items:audits.get(employee.employee_id)??[]};
         const reason=String(b.reason??"").trim(),isGrant=admin[2]==="grants",isProfile=admin[2]==="profile";
         if(!reason) problem(400,"请填写变更原因。");
-        if(isProfile ? employee.employee_id===sampleRoles[role].employee
-          : isGrant ? !employee.can_manage_grants : !employee.can_manage_account) problem(403,"该目标由部署维护。");
+        if(employee.employee_id===sampleRoles[role].employee || (isProfile ? globalStaffRoles.get(employee.employee_id)?.length
+          : isGrant ? !employee.can_manage_grants : !employee.can_manage_account)) problem(403,"该目标由部署维护。");
         let before:Body,after:Body;
         if(isProfile){
           const job_code = b.job_code as JobCode, home_clinic_id = b.home_clinic_id === null ? null : String(b.home_clinic_id);
@@ -888,11 +901,15 @@ export function createSampleWorkspace() {
           if (job_code === employee.job_code && home_clinic_id === employee.home_clinic_id)
             problem(400,"请选择需要变更的岗位资料。");
           before = {job_code:employee.job_code,home_clinic_id:employee.home_clinic_id};
+          employee.grants = employee.grants.filter(grant => capabilityMatchesJob(job_code, grant.role_code)
+            && (grant.clinic_id !== employee.home_clinic_id || grant.clinic_id === home_clinic_id));
           Object.assign(employee,{job_code,home_clinic_id});
           after = {job_code,home_clinic_id,reason};
         }else if(isGrant){
           const clinic_id=String(b.clinic_id),role_code=String(b.role_code);
-          if(!editable.includes(role_code)||!branches.some(c=>c.clinic_id===clinic_id)) problem(403,"该角色或门店不可授权。");
+          if(!editable.includes(role_code)||!branches.some(c=>c.clinic_id===clinic_id)) problem(403,"该功能或门店不可授权。");
+          if(b.granted && !capabilityMatchesJob(employee.job_code, role_code)) problem(403,"只能授予所属岗位对应的功能权限。");
+          if(b.granted && (clinic_id===employee.home_clinic_id || !operating(clinic_id))) problem(409,"只能向其他启用门店新增授权。");
           const matches=(g:{role_code:string;clinic_id:string})=>g.clinic_id===clinic_id&&g.role_code===role_code;
           const granted=employee.grants.some(matches);
           if(granted!==b.expected_granted||granted===b.granted) problem(409,"资料已更新，请重新查询。");
@@ -1079,7 +1096,7 @@ export function createSampleWorkspace() {
       }
       problem(404,"此样例没有相应记录。");
     }
-    return async function request<T>(path:string, details:{method?:"GET"|"POST"|"PATCH";body?:unknown;actionKey?:string;signal?:AbortSignal;queueSearch?:string}={}):Promise<T>{
+    return async function request<T>(path:string, details:{method?:"GET"|"POST"|"PATCH"|"DELETE";body?:unknown;actionKey?:string;signal?:AbortSignal;queueSearch?:string}={}):Promise<T>{
       details.signal?.throwIfAborted();
       const [route,search] = path.split("?");
       const body = (details.body ?? {}) as Body;

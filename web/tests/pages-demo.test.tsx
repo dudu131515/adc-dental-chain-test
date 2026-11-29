@@ -14,7 +14,7 @@ function open(hash: string, role = "front") {
   render(<PagesDemo />);
 }
 
-test("the four standard roles are separated from special accounts and headquarters uses one workspace", async () => {
+test("the demo exposes exactly four staff jobs and headquarters uses one workspace", async () => {
   open("home");
   const roles = await screen.findByRole("combobox", {name:"样例身份"});
   expect(within(roles).getAllByRole("option").map(option => option.textContent)).toEqual([
@@ -23,13 +23,11 @@ test("the four standard roles are separated from special accounts and headquarte
   fireEvent.change(roles, {target:{value:"scheduler"}});
   const nav = await screen.findByRole("navigation", {name:"业务导航"});
   fireEvent.click(within(nav).getByRole("button", {name:/经营与配置/}));
-  for (const name of ["经营总览", "项目与价格", "绩效管理"]) {
+  for (const name of ["经营总览", "项目与价格", "绩效管理", "员工与权限"]) {
     expect(within(nav).getByRole("link", {name})).toBeTruthy();
   }
-  expect(within(nav).queryByRole("link", {name:"员工与权限"})).toBeNull();
   expect(within(roles).queryByRole("option", {name:"系统管理员"})).toBeNull();
-  fireEvent.click(screen.getByText("更多身份", {exact:true}));
-  expect(screen.getByRole("button", {name:"系统管理员"})).toBeTruthy();
+  expect(screen.queryByText("更多身份", {exact:true})).toBeNull();
 });
 
 test("the same appointment form creates an appointment visible in its patient record", async () => {
@@ -115,11 +113,11 @@ test("sample staff use the shared schedule to draft, accept and publish a shift"
   expect(await screen.findByRole("button",{name:/09:00.*中心口腔门诊.*已发布/})).toBeTruthy();
 });
 
-test("sample administrator uses the formal access editor and the same directory updates", async () => {
-  open("operations/access","admin");
+test("authorized headquarters uses the access editor to update clinic coverage and job placement", async () => {
+  open("operations/access","scheduler");
   fireEvent.click(await screen.findByRole("button",{name:"陈晓前"}));
   fireEvent.change(screen.getByLabelText("授权门店"),{target:{value:"river"}});
-  fireEvent.change(screen.getByLabelText("功能权限"),{target:{value:"FRONT_DESK"}});
+  expect(screen.queryByLabelText("功能权限", {exact:true})).toBeNull();
   fireEvent.change(screen.getByLabelText("授权变更原因"),{target:{value:"滨江临时支援"}});
   fireEvent.click(screen.getByRole("button",{name:"授予权限"}));
   expect(await screen.findByText("门店授权已更新。")).toBeTruthy();
@@ -130,21 +128,24 @@ test("sample administrator uses the formal access editor and the same directory 
   expect(await screen.findByText("岗位与所属门店已更新。")).toBeTruthy();
   fireEvent.change(screen.getByLabelText("样例身份"),{target:{value:"front"}});
   expect(await screen.findByRole("heading",{name:"连锁管理总览"})).toBeTruthy();
-  expect((screen.getByLabelText("工作门店") as HTMLSelectElement).options).toHaveLength(3);
+  expect(screen.queryByLabelText("工作门店")).toBeNull();
   expect(screen.queryByRole("button",{name:"授予权限"})).toBeNull();
   expect(screen.getByText(/ADC-E004 · 诊所主管/)).toBeTruthy();
   const nav = screen.getByRole("navigation", {name:"业务导航"});
-  expect(within(nav).queryByRole("button", {name:"经营与配置"})).toBeNull();
+  expect(within(nav).getByRole("button", {name:"经营与配置"})).toBeTruthy();
+  expect(within(nav).queryByRole("button", {name:/患者与诊疗/})).toBeNull();
 });
 
 test("sample resource edits follow the shared data between administrator and headquarters", async () => {
-  open("operations/clinics", "admin");
+  open("operations/clinics", "scheduler");
   const clinic = within(await screen.findByRole("row", { name: /ADC-A01/ }));
   fireEvent.click(clinic.getByRole("button", { name: "编辑门店" }));
   const clinicEditor = within(screen.getByRole("dialog", { name: "编辑门店" }));
   fireEvent.change(clinicEditor.getByLabelText("门店名称"), { target: { value: "合成中心门诊" } });
   fireEvent.click(clinicEditor.getByRole("button", { name: "保存门店" }));
   await screen.findByRole("row", { name: /ADC-A01.*合成中心门诊/ });
+  fireEvent.change(screen.getByLabelText("样例身份"), { target: { value: "front" } });
+  await screen.findByRole("heading", {name:"连锁管理总览"});
   fireEvent.change(screen.getByLabelText("样例身份"), { target: { value: "scheduler" } });
   const workClinic = within(await screen.findByLabelText("工作门店"));
   expect(await workClinic.findByRole("option", { name: "合成中心门诊" })).toBeTruthy();
@@ -175,19 +176,15 @@ test("sample resource edits follow the shared data between administrator and hea
   expect(await screen.findByRole("row", { name: /林明远.*SYN-CERTIFICATE.*2028-12-31/ })).toBeTruthy();
 });
 
-test("the shared quarterly review keeps trial results across sample identities", async () => {
-  open("operations/quarter","calculate");
+test("headquarters can complete the separately authorized quarterly actions in the demo", async () => {
+  open("operations/quarter","scheduler");
   fireEvent.click(await screen.findByRole("button",{name:"2026 年第 4 季度"}));
   fireEvent.click(await screen.findByRole("button",{name:"运行试算"}));
   expect(await screen.findByRole("heading",{name:/第 1 版 · 待核对/})).toBeTruthy();
-  fireEvent.click(screen.getByText("更多身份", {exact:true}));
-  fireEvent.click(screen.getByRole("button", {name:"总部绩效复核",exact:true}));
   fireEvent.change(await screen.findByLabelText("查看版本"),{target:{value:"1"}});
   fireEvent.change(await screen.findByLabelText("复核理由"),{target:{value:"核过合成总账和分摊依据"}});
   fireEvent.click(screen.getByRole("button",{name:"提交复核"}));
   expect(await screen.findByText(/核过合成总账和分摊依据/)).toBeTruthy();
-  fireEvent.click(screen.getByText("更多身份", {exact:true}));
-  fireEvent.click(screen.getByRole("button", {name:"总部绩效确认",exact:true}));
   fireEvent.change(await screen.findByLabelText("查看版本"),{target:{value:"1"}});
   fireEvent.click(await screen.findByRole("button",{name:"确认第 1 版"}));
   expect(await screen.findByRole("heading",{name:/第 1 版 · 正式确认/})).toBeTruthy();

@@ -154,7 +154,7 @@ export function createSampleMasterData({branches,employees,resources,qualificati
         qualification_name:required(draft.qualification_name,"资质名称")});
     }
     if (area==="dentist-qualifications") {
-      const dentists=employees.filter(row=>row.job_code==="DENTIST" || row.grants.some(grant=>grant.role_code==="DENTIST"))
+      const dentists=employees.filter(row=>row.job_code==="DENTIST" && row.employee_status==="ACTIVE")
         .map(({employee_id,employee_no,full_name})=>({employee_id,employee_no,full_name}));
       function view(row:Credential) {
         const qualification=qualifications.find(item=>item.qualification_id===row.qualification_id);

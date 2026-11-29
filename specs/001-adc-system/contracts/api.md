@@ -173,7 +173,7 @@
 | FR-410 | GET /patients/me/invoices | 患者会话。可按 appointment_id 查本人记录，支持 limit、cursor 和 next_cursor。 |
 | FR-410 | GET /patients/me/invoices/{invoice_id} | 患者可查看自己的门店、就诊日期、原主单、冻结行、应缴、诊疗收退、欠款和入账差额。异人编号返回与缺失编号相同的 404。 |
 | FR-606、FR-607 | GET /reports/operations/assistant/suggestions | 复用经营报告日期、门店和牙医范围参数，返回允许的主动建议和可编辑默认条件。 |
-| FR-606、FR-607 | POST /reports/operations/assistant/analysis | 支持 metric 或 question 二选一，并附带本期、可选对比期和报告授权范围、Idempotency-Key 请求头。返回结构化分析、来源、后续选项及 analysis_id。同键同范围同载荷复用结果。 |
+| FR-606、FR-607 | POST /reports/operations/assistant/analysis | 使用 Idempotency-Key。自由问答提交 question，可附本期或对比期、门店和牙医范围，以及同账号且现行授权有效的上一轮 previous_analysis_id。返回 analysis_id、answer、mode、model_status、sources、periods 及可用汇总表。显式 metric 仍提供结构化报表解读，须提供本期日期。同键同范围同载荷复用结果。 |
 | FR-606、FR-607 | GET /reports/operations/assistant/analysis | 使用 analysis_id 回查本账号当前范围仍有效的分析。 |
 | FR-607 | GET /reports/operations/assistant/analysis/by-action | 传原 Idempotency-Key。按原账号和现行授权回查；处理中、已过期或同键异载荷分别返回明确状态。 |
 | FR-607 | GET /reports/operations/assistant/report | 使用本地签名 reference 打开原报表。快照失效时，在权限允许的前提下按原筛选重新查询并标注新旧截止。 |
