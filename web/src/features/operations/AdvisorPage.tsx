@@ -5,6 +5,7 @@ import remarkGfm from "remark-gfm";
 import { useApiRequest } from "../../shared/ApiTransport";
 import { Icon } from "../../shared/Icons";
 import { canManageKnowledge, type StaffIdentity } from "../../shared/navigation";
+import { useWorkspaceRuntime } from "../../shared/WorkspaceRuntime";
 import { DirectoryDialog } from "../admin/DirectoryUI";
 import { knowledgeLocation } from "./KnowledgePage";
 import "./advisor.css";
@@ -137,6 +138,7 @@ const markdownOptions = {
 
 export function AdvisorPage({ identity, clinicId, open }: { identity: StaffIdentity; clinicId: string; open: (path: string) => void }) {
   const request = useApiRequest();
+  const { clinicNumber } = useWorkspaceRuntime();
   const [conversations, setConversations] = useState<AdvisorConversation[]>([]);
   const [more, setMore] = useState(false);
   const [listPage, setListPage] = useState(1);
@@ -229,7 +231,7 @@ export function AdvisorPage({ identity, clinicId, open }: { identity: StaffIdent
       setMessages(previous => [...previous, {
         id: -Date.now(), role: "user", content: text, status: "READY", created_at: new Date().toISOString(),
       }]);
-      const body = { question: text, turn_id: crypto.randomUUID(), ...(clinicId ? { clinic_ids: [Number(clinicId)] } : {}) };
+      const body = { question: text, turn_id: crypto.randomUUID(), ...(clinicId ? { clinic_ids: [clinicNumber(clinicId)] } : {}) };
       const answer = await request<AdvisorMessage>(path + "/" + record.id + "/turns", {
         method: "POST", signal: controller.signal, body, onStreamEvent: event => {
           if (controller.signal.aborted) return;
@@ -321,7 +323,6 @@ export function AdvisorPage({ identity, clinicId, open }: { identity: StaffIdent
           {item.role === "user" ? <p>{item.content}</p> : <>
             <div className="advisor-author"><Icon name="activity" size={17} />经营顾问
               {item.result?.mode === "advisor" && <small>DeepSeek 生成</small>}
-              {item.result?.mode === "sample" && <small>合成演示</small>}
             </div>
             <div className="advisor-markdown"><Markdown {...markdownOptions}>{item.content || "等待回复"}</Markdown></div>
             {item.result && <AnswerData result={item.result} openSource={openSource} openReport={openReport} />}

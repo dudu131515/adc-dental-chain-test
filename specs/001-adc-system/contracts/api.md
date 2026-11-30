@@ -179,3 +179,21 @@
 | FR-607 | GET /reports/operations/assistant/report | 使用本地签名 reference 打开原报表。快照失效时，在权限允许的前提下按原筛选重新查询并标注新旧截止。 |
 
 权限管理页的 GET /admin/access/employees/{id}/history 仅允许总部权限管理账号读取，返回指定员工最近 50 条岗位资料、授权或账号状态变更，包含原因、操作者、时间及白名单中的变更前后值。对应 FR-011。
+
+### 智能经营顾问与知识库
+
+以下路径同样使用 `/api/v1`。顾问绑定员工账号和现行岗位授权，门店范围由 Django 校验。带知识依据的历史回复会重新核对引用的版本与可见性。对话内的报表链接复用上述原报表接口。对应 FR-002、FR-606、FR-607 和 AC-06-06。
+
+| 方法和相对路径 | 行为 |
+| --- | --- |
+| `GET /advisor/conversations` | 分页读取本人当前授权下的对话，每页 30 条，返回 `conversations`、`has_more`。 |
+| `POST /advisor/conversations` | 建立同账号、同授权范围的空对话，返回对话 UUID 和时间，状态码 201。 |
+| `GET /advisor/conversations/{id}` | 返回对话以及最近的 80 条消息，可用 `before` 读取更早消息，标注 `has_older`。 |
+| `DELETE /advisor/conversations/{id}` | 删除本人的对话和消息，成功返回 204。 |
+| `POST /advisor/conversations/{id}/turns` | 提交 `question`、`turn_id` 和可选的 `clinic_ids`。返回 `application/x-ndjson`，按生成过程传递 `start`、`tool`、`delta`、`reset`、`result` 或 `error`。同一对话中的重复轮次按 `turn_id` 核对，已完成回复可回查。 |
+| `GET /advisor/knowledge/documents` | 有知识维护权限的总部员工可分页读取范围内的文件、解析概览和可选门店。 |
+| `POST /advisor/knowledge/documents` | 以 `multipart/form-data` 提交 `file`、`category` 及可选的 `title`、`clinic_ids`、`version_note`。接受 PDF、DOCX、PPTX、TXT、MD，每个文件限 12 MB，接收后返回 202。 |
+| `GET`、`PATCH`、`DELETE /advisor/knowledge/documents/{id}` | 查看文件和分页片段、更新可编辑属性或删除该版本。操作者需要对应文件的维护范围。 |
+| `POST /advisor/knowledge/documents/{id}/versions` | 采用与首次上传相同的请求格式，将新文件排入同组版本解析。 |
+| `POST /advisor/knowledge/documents/{id}/reparse` 或 `/disable` | 最新版本可重新排入解析，停用会取消当前检索资格。处理中需等待任务完成。 |
+| `GET /advisor/knowledge/chunks/{id}` | 经当前岗位和门店授权回查原文片段、文件名、版本及页码或幻灯片编号。 |

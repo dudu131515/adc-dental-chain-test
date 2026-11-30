@@ -83,7 +83,7 @@ function comparisonDates(bounds: Bounds) {
 
 function scopeOf(clinicFilter: unknown, dentistFilter: unknown): Scope {
   const selected = toList(clinicFilter);
-  if (selected.some(id => !clinicIds.includes(id))) problem(403, "PERMISSION_DENIED", "请选择可查询的样例门店。");
+  if (selected.some(id => !clinicIds.includes(id))) problem(403, "PERMISSION_DENIED", "请选择有经营查询权限的门店。");
   return { clinic_ids: selected.length ? selected : clinicIds, dentist_ids: toList(dentistFilter) };
 }
 
@@ -342,7 +342,7 @@ export function createSampleAssistant() {
     if (!metric) {
       const result = {
         analysis_id, metric: null, ...current, scope, as_of: sampleCutoff, periods,
-        answer: "公开演示仅提供合成样例。可以在经营总览查看样例数据，或在启用了 DeepSeek 的员工网站继续自由问答。",
+        answer: "当前问题未匹配报表指标。请指定门店、期间或需要核对的经营指标。",
         comparison: null, observations: [], questions: [], sources: [], next_steps: [],
         mode: "degraded", model_status: "disabled",
       };

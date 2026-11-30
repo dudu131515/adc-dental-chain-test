@@ -5,7 +5,7 @@ import { advanceSession, ApiError, captureScope, type request } from "../src/sha
 import { jobLabels } from "../src/shared/navigation";
 import { createWorkspaceRouter, WorkspaceRuntime } from "../src/shared/WorkspaceRuntime";
 import { createSampleWorkspace, sampleRoles, sampleTime } from "./sampleWorkspace";
-import { createSampleAdvisor } from "./sampleAdvisor";
+import { createSampleAdvisor, sampleClinicNumber } from "./sampleAdvisor";
 import "./demo-mode.css";
 
 const routes: Record<string, string> = {
@@ -25,7 +25,7 @@ const router = createWorkspaceRouter(() => {
   const path = routes[route] ?? (route ? "/" + route : "/dashboard");
   return search ? path + (path.includes("?") ? "&" : "?") + search : path;
 });
-const runtime = { router, sampleTime: Date.parse(sampleTime) };
+const runtime = { router, sampleTime: Date.parse(sampleTime), clinicNumber: sampleClinicNumber };
 const storageKey = "adc:demo-identity";
 const sampleJobs = { front: "FRONT_DESK", dentist: "DENTIST", manager: "CLINIC_MANAGER", scheduler: "HEADQUARTERS" } as const;
 type SampleJob = keyof typeof sampleJobs;
@@ -65,22 +65,26 @@ export function PagesDemo() {
       switchRole(null);
       return undefined as T;
     }
-    if (!role || !transport) throw new ApiError(401, {code:"AUTHENTICATION_REQUIRED", message:"请选择样例身份。"});
-    if (path === "/auth/me") return workspace.identity(role) as T;
+    if (!role || !transport) throw new ApiError(401, {code:"AUTHENTICATION_REQUIRED", message:"请先选择岗位。"});
+    const identity = workspace.identity(role);
+    if (identity.account_status !== "ACTIVE" || identity.employee_status === "INACTIVE") {
+      window.dispatchEvent(new Event("adc:session-expired"));
+      throw new ApiError(401, {code:"AUTHENTICATION_REQUIRED", message:"请重新登录。"});
+    }
+    if (path === "/auth/me") return identity as T;
     const scopeActive = captureScope();
     const result = path.startsWith("/advisor/")
-      ? await advisor(path, details, workspace.identity(role), transport) as T
+      ? await advisor(path, details, identity, transport) as T
       : await transport<T>(path, details);
     if (!scopeActive()) throw new ApiError(409, {code:"SESSION_CHANGED", message:"工作范围已变更。"});
     return result;
   }, [workspace, advisor, role, transport]);
   const controls = <div className="demo-controls">
-    <span className="demo-label">合成数据演示</span>
-    <select aria-label="样例身份" value={role ?? ""} onChange={event => switchRole(event.target.value as SampleJob)}>
+    <select aria-label="切换岗位" value={role ?? ""} onChange={event => switchRole(event.target.value as SampleJob)}>
       {choices.map(key => <option key={key} value={key}>{jobLabels[sampleJobs[key]]}</option>)}
     </select>
   </div>;
-  const signIn = <><h1>体验诊所工作台</h1><p className="login-summary">选择岗位进入合成数据演示。</p>
+  const signIn = <><h1>诊所工作台</h1><p className="login-summary">选择岗位进入工作台。</p>
     <div className="demo-signin">{choices.map(key =>
       <button className="button" type="button" key={key} onClick={() => switchRole(key)}>{jobLabels[sampleJobs[key]]}</button>)}</div></>;
   return <WorkspaceRuntime.Provider value={runtime}>

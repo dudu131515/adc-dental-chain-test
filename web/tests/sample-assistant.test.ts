@@ -93,7 +93,7 @@ test("the public preview explains its limits for a free-form question and retain
   const first = assistant("/analysis", "POST", query, {
     ...dates, clinic_ids: ["river"], question: "经营情况如何？",
   }, report) as { analysis_id: string };
-  expect(first).toMatchObject({ mode: "degraded", answer: expect.stringContaining("公开演示") });
+  expect(first).toMatchObject({ mode: "degraded", answer: expect.stringContaining("请指定门店、期间") });
   expect(assistant("/analysis", "POST", query, { previous_analysis_id: first.analysis_id,
     question: "有别的因素需要排查吗？" }, report)).toMatchObject({
     mode: "degraded", scope: { clinic_ids: ["river"] }, date_from: dates.date_from,

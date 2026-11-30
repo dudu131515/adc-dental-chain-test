@@ -16,7 +16,7 @@ function open(hash: string, role = "front") {
 
 test("the demo exposes exactly four staff jobs and headquarters uses one workspace", async () => {
   open("home");
-  const roles = await screen.findByRole("combobox", {name:"样例身份"});
+  const roles = await screen.findByRole("combobox", {name:"切换岗位"});
   expect(within(roles).getAllByRole("option").map(option => option.textContent)).toEqual([
     "前台", "牙医", "诊所主管", "总部管理人员",
   ]);
@@ -28,6 +28,33 @@ test("the demo exposes exactly four staff jobs and headquarters uses one workspa
   }
   expect(within(roles).queryByRole("option", {name:"系统管理员"})).toBeNull();
   expect(screen.queryByText("更多身份", {exact:true})).toBeNull();
+  expect(screen.queryByText("合成数据演示", {exact:true})).toBeNull();
+});
+
+test("the advisor uses the shared reply and displays the source for the metric question", async () => {
+  open("/operations/advisor");
+  const question = "怎么理解实际就诊率和取消率？";
+  fireEvent.change(await screen.findByLabelText("经营问题", {}, {timeout: 4000}), {target:{value: question}});
+  fireEvent.click(screen.getByRole("button", {name: "发送"}));
+  const reply = await screen.findByText(/患者主动取消率与实际就诊率使用相同分母/);
+  expect(reply).toBeTruthy();
+  expect(screen.getByRole("button", {name: /经营指标说明/})).toBeTruthy();
+  expect(screen.queryByText("合成演示", {exact:true})).toBeNull();
+  expect(screen.queryByText("DeepSeek 生成", {exact:true})).toBeNull();
+});
+
+test("headquarters can open the advisor's original report after a profit question", async () => {
+  open("/operations/advisor", "scheduler");
+  fireEvent.change(await screen.findByLabelText("经营问题", {}, {timeout: 4000}), {
+    target: {value: "为什么这个月净利润有变化？"},
+  });
+  fireEvent.click(screen.getByRole("button", {name: "发送"}));
+  const [currentReport] = await screen.findAllByRole("button", {name: "查看原报表"});
+  fireEvent.click(currentReport);
+  const detail = within(await screen.findByRole("dialog", {name: "顾问引用的原报表"}));
+  expect(await detail.findByText("中心口腔门诊")).toBeTruthy();
+  expect(detail.getByText("滨江口腔门诊")).toBeTruthy();
+  expect(screen.queryByText(/NaN/)).toBeNull();
 });
 
 test("the same appointment form creates an appointment visible in its patient record", async () => {
@@ -93,7 +120,7 @@ test("registration offers the existing chart before saving a same-name patient",
 
 test("sample staff use the shared schedule to draft, accept and publish a shift", async () => {
   open("desk/staff","scheduler");
-  const role=await screen.findByLabelText("样例身份");
+  const role=await screen.findByLabelText("切换岗位");
   fireEvent.click(await screen.findByRole("button",{name:"拟排班次"}));
   const form=screen.getByRole("form",{name:"拟排班次"});
   fireEvent.change(within(form).getByLabelText("开始"),{target:{value:"2026-11-28T09:00"}});
@@ -105,7 +132,7 @@ test("sample staff use the shared schedule to draft, accept and publish a shift"
   fireEvent.click(await screen.findByRole("button",{name:/09:00.*中心口腔门诊.*待牙医确认/}));
   fireEvent.click(screen.getByRole("button",{name:"提交答复"}));
   await screen.findByRole("button",{name:/09:00.*中心口腔门诊.*已接受/});
-  fireEvent.change(screen.getByLabelText("样例身份"),{target:{value:"scheduler"}});
+  fireEvent.change(screen.getByLabelText("切换岗位"),{target:{value:"scheduler"}});
   fireEvent.click(await screen.findByRole("button",{name:/09:00.*中心口腔门诊.*已接受/}));
   fireEvent.click(screen.getByLabelText("已与牙医核对跨店路线可行"));
   fireEvent.change(screen.getByLabelText("路线核验依据"),{target:{value:"合成跨店路线确认"}});
@@ -126,7 +153,7 @@ test("authorized headquarters uses the access editor to update clinic coverage a
   fireEvent.change(screen.getByLabelText("岗位资料变更原因"), {target:{value:"合成入职资料核验"}});
   fireEvent.click(screen.getByRole("button", {name:"保存岗位资料"}));
   expect(await screen.findByText("岗位与所属门店已更新。")).toBeTruthy();
-  fireEvent.change(screen.getByLabelText("样例身份"),{target:{value:"front"}});
+  fireEvent.change(screen.getByLabelText("切换岗位"),{target:{value:"front"}});
   expect(await screen.findByRole("heading",{name:"连锁管理总览"})).toBeTruthy();
   expect(screen.queryByLabelText("工作门店")).toBeNull();
   expect(screen.queryByRole("button",{name:"授予权限"})).toBeNull();
@@ -134,6 +161,21 @@ test("authorized headquarters uses the access editor to update clinic coverage a
   const nav = screen.getByRole("navigation", {name:"业务导航"});
   expect(within(nav).getByRole("button", {name:"经营与配置"})).toBeTruthy();
   expect(within(nav).queryByRole("button", {name:/患者与诊疗/})).toBeNull();
+});
+
+test("a disabled employee cannot enter the workbench by switching roles", async () => {
+  open("operations/access", "scheduler");
+  fireEvent.click(await screen.findByRole("button", {name:"陈晓前"}));
+  fireEvent.change(screen.getByLabelText("账号变更原因"), {target:{value:"账号停用复核"}});
+  fireEvent.click(screen.getByRole("button", {name:"停用账号"}));
+  await screen.findByText("账号已停用。");
+
+  fireEvent.change(screen.getByLabelText("切换岗位"), {target:{value:"front"}});
+  await screen.findByRole("heading", {name:"诊所工作台"});
+  expect(screen.queryByRole("navigation", {name:"业务导航"})).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", {name:"总部管理人员"}));
+  expect(await screen.findByRole("navigation", {name:"业务导航"})).toBeTruthy();
 });
 
 test("sample resource edits follow the shared data between administrator and headquarters", async () => {
@@ -144,9 +186,9 @@ test("sample resource edits follow the shared data between administrator and hea
   fireEvent.change(clinicEditor.getByLabelText("门店名称"), { target: { value: "合成中心门诊" } });
   fireEvent.click(clinicEditor.getByRole("button", { name: "保存门店" }));
   await screen.findByRole("row", { name: /ADC-A01.*合成中心门诊/ });
-  fireEvent.change(screen.getByLabelText("样例身份"), { target: { value: "front" } });
+  fireEvent.change(screen.getByLabelText("切换岗位"), { target: { value: "front" } });
   await screen.findByRole("heading", {name:"连锁管理总览"});
-  fireEvent.change(screen.getByLabelText("样例身份"), { target: { value: "scheduler" } });
+  fireEvent.change(screen.getByLabelText("切换岗位"), { target: { value: "scheduler" } });
   const workClinic = within(await screen.findByLabelText("工作门店"));
   expect(await workClinic.findByRole("option", { name: "合成中心门诊" })).toBeTruthy();
 
